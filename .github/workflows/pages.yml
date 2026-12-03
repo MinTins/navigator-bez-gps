@@ -1,9 +1,11 @@
 name: Публікація на GitHub Pages
 
-# Запускається вручну (Actions → «Публікація на GitHub Pages» → Run workflow) після того, як у налаштуваннях
-# репозиторію Settings → Pages джерелом обрано «GitHub Actions». Для приватного репозиторію Pages потребують
-# платного плану, тому автоматичного запуску за тегом немає: так не виникає невдалих запусків.
+# Постійна онлайн-версія: https://mintins.github.io/navigator-bez-gps/
+# Оновлюється після кожного push у main; запустити вручну можна в Actions → «Публікація на GitHub Pages».
+# Потрібно, щоб у Settings → Pages джерелом було обрано «GitHub Actions».
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
