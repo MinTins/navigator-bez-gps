@@ -1,0 +1,42 @@
+name: Демо до релізу
+
+# Збирає демо-пакет (зібраний застосунок, локальний сервер, інструкція) і знімки екрана та додає їх до релізу.
+#  - автоматично, коли реліз опубліковано: збирається код, на який вказує тег;
+#  - вручну: Actions → «Демо до релізу» → Run workflow, вкажіть тег наявного релізу (збирається гілка main).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Тег наявного релізу, до якого додати демо
+        required: true
+        default: v0.3.0-beta
+
+permissions:
+  contents: write
+
+jobs:
+  demo:
+    name: Зібрати й додати демо
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run demo:package
+      - name: Архів демо
+        run: |
+          cd release
+          zip -qr "navigator-bez-gps-demo-${TAG}.zip" navigator-bez-gps-demo
+          ls -lh
+      - name: Додати файли до релізу
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG" "release/navigator-bez-gps-demo-${TAG}.zip" docs/img/*.png --clobber

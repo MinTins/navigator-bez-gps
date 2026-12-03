@@ -2,6 +2,14 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — [SemVer](https://semver.org/lang/uk/).
 
+## [Не випущено]
+
+### Додано
+
+- Демо: знімки екрана (`docs/img/`, `npm run demo:screenshots`), демо-пакет для запуску без збирання
+  (`npm run demo:package`: застосунок, локальний сервер, скрипти запуску, інструкція) і workflow «Демо до релізу»,
+  який прикріплює архів і знімки до GitHub Release.
+
 ## [0.3.0-beta] — віха 3: бета, реліз
 
 ### Додано
