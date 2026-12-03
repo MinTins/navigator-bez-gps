@@ -1,6 +1,6 @@
 {
   "name": "navigator-bez-gps",
-  "version": "0.2.0-alpha",
+  "version": "0.3.0-beta",
   "description": "Навігатор без GPS: визначення позиції за датчиками пристрою (акселерометр, гіроскоп, компас) і фільтром частинок на відомому маршруті",
   "type": "module",
   "private": true,
