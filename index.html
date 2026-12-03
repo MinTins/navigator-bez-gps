@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta
+      name="description"
+      content="Навігатор без GPS: позиція на відомому маршруті за акселерометром, гіроскопом і компасом телефона."
+    />
+    <meta name="theme-color" content="#13232d" />
+    <title>Навігатор без GPS</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <main class="stage">
+        <canvas id="map" aria-label="Мапа маршруту"></canvas>
+
+        <section class="turn" id="turn" aria-live="polite">
+          <div class="turn-ico">
+            <svg id="turnIco" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"></svg>
+          </div>
+          <div class="turn-txt">
+            <div class="turn-dist" id="turnDist">—</div>
+            <div class="turn-main" id="turnMain">Оберіть маршрут</div>
+            <div class="turn-sub" id="turnSub"></div>
+          </div>
+        </section>
+
+        <div class="chip" id="chip" title="Джерело даних"><i></i><span id="chipText">Зупинено</span></div>
+
+        <div class="mapbtns">
+          <button id="btnFs" aria-pressed="false" aria-label="Повний екран" title="Повний екран">
+            <svg
+              class="i-off"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+            </svg>
+            <svg
+              class="i-on"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+            </svg>
+          </button>
+          <button id="btnRot" aria-pressed="false" aria-label="Курс угору" title="Курс угору">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 3l4 9h-8z" fill="currentColor" />
+              <path d="M12 12v9" />
+            </svg>
+          </button>
+          <button
+            id="btnFollow"
+            aria-pressed="true"
+            aria-label="Стежити за позицією"
+            title="Стежити за позицією"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            >
+              <circle cx="12" cy="12" r="6" />
+              <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+              <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+            </svg>
+          </button>
+          <button id="btnZoomIn" aria-label="Збільшити">+</button>
+          <button id="btnZoomOut" aria-label="Зменшити">−</button>
+        </div>
+
+        <div class="legend" id="legend" hidden>
+          <span
+            ><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="var(--est)" /></svg
+            ><b>Оцінка алгоритму</b></span
+          >
+          <span
+            ><svg viewBox="0 0 14 14">
+              <circle cx="7" cy="7" r="5" fill="none" stroke="var(--truth)" stroke-width="2.2" /></svg
+            >Справжня позиція (симуляція)</span
+          >
+          <span
+            ><svg viewBox="0 0 14 14">
+              <path d="M7 1.5L12.5 7 7 12.5 1.5 7z" fill="none" stroke="var(--base)" stroke-width="2" /></svg
+            >Без корекції за поворотами</span
+          >
+          <span
+            ><svg viewBox="0 0 14 14">
+              <path
+                d="M7 12.5V2M3.500 5.500L7 2l3.500 3.500"
+                fill="none"
+                stroke="var(--ink)"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              /></svg
+            >Напрям компаса пристрою</span
+          >
+        </div>
+        <div class="attrib" id="attrib" hidden></div>
+        <button type="button" class="mapnote" id="mapNote">
+          Підкладка карти недоступна. Спробувати знову
+        </button>
+        <div class="toast" id="toast" role="status"></div>
+      </main>
+
+      <aside class="dock">
+        <div class="hud" id="hud">
+          <button class="hud-go" id="hudGo" type="button" aria-label="Почати рух"></button>
+          <div class="hud-m"><span>Залишилось</span><b id="hRem">—</b></div>
+          <div class="hud-m"><span>Прибуття</span><b id="hEta">—</b></div>
+          <div class="hud-m"><span>Швидкість</span><b id="hSpd">—</b></div>
+          <button
+            class="hud-more"
+            id="hudMore"
+            type="button"
+            aria-expanded="false"
+            aria-label="Показати подробиці"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M6 15l6-6 6 6" />
+            </svg>
+          </button>
+        </div>
+        <div class="strip">
+          <span class="strip-cap">Де я на маршруті</span>
+          <canvas id="strip" aria-label="Маршрут одним рядком: розподіл імовірності положення"></canvas>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Розділи">
+          <button role="tab" data-tab="nav" aria-selected="true">Рух</button>
+          <button role="tab" data-tab="route" aria-selected="false">Маршрут</button>
+          <button role="tab" data-tab="diag" aria-selected="false">Датчики</button>
+          <button role="tab" data-tab="set" aria-selected="false">Параметри</button>
+        </div>
+
+        <div class="panes">
+          <!-- Рух -->
+          <section class="pane active" id="pane-nav" role="tabpanel">
+            <div class="resume" id="resumeBox" hidden>
+              <span id="resumeTxt"></span>
+              <div>
+                <button class="btn small" id="resumeYes">Продовжити звідси</button
+                ><button class="btn small" id="resumeNo">Ні</button>
+              </div>
+            </div>
+            <div class="actions">
+              <button class="primary" id="btnStart">Почати рух</button>
+              <button id="btnFix" title="Торкніться мапи або смуги маршруту, щоб указати, де ви зараз">
+                Я тут
+              </button>
+              <button id="btnReset" aria-label="Почати спочатку" title="Почати спочатку">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M4 12a8 8 0 1 0 3-6.2" />
+                  <path d="M4 4v5h5" />
+                </svg>
+              </button>
+            </div>
+            <div class="status" id="status"></div>
+            <div class="resume" id="sensorHelp" hidden style="border-color: var(--warn)">
+              <span id="sensorHelpTxt"></span>
+              <div>
+                <button class="btn small" id="btnSensorDiag" type="button">Перевірити датчики</button
+                ><button class="btn small" id="btnSensorSim" type="button">Симуляція</button>
+              </div>
+            </div>
+
+            <dl class="metrics">
+              <div>
+                <dt>Залишилось</dt>
+                <dd id="mRem">—</dd>
+              </div>
+              <div>
+                <dt>До прибуття</dt>
+                <dd id="mEta">—</dd>
+              </div>
+              <div>
+                <dt>Швидкість</dt>
+                <dd id="mSpeed">—</dd>
+              </div>
+              <div>
+                <dt>Невизначеність</dt>
+                <dd id="mStd">—</dd>
+              </div>
+              <div>
+                <dt id="mFourthL">Кроки</dt>
+                <dd id="mFourth">—</dd>
+              </div>
+              <div>
+                <dt>Ваш темп</dt>
+                <dd id="mK">—</dd>
+              </div>
+            </dl>
+
+            <div class="cmp" id="cmp" hidden>
+              <div class="cmp-row">
+                <i style="background: var(--est)"></i><span>Помилка з корекцією за поворотами</span
+                ><b id="cmpA">—</b>
+              </div>
+              <div class="cmp-row">
+                <i style="background: var(--base)"></i><span>Помилка без корекції</span><b id="cmpB">—</b>
+              </div>
+              <p id="cmpNote"></p>
+            </div>
+
+            <div class="seg modeSeg" role="radiogroup" aria-label="Спосіб пересування">
+              <button role="radio" data-v="walk" aria-checked="true">Пішки</button>
+              <button role="radio" data-v="bike" aria-checked="false">Вело</button>
+              <button role="radio" data-v="moto" aria-checked="false">Мото</button>
+              <button role="radio" data-v="car" aria-checked="false">Авто</button>
+            </div>
+            <div class="seg" id="srcSeg" role="radiogroup" aria-label="Джерело даних">
+              <button role="radio" data-v="sensors" aria-checked="false">Датчики телефона</button>
+              <button role="radio" data-v="sim" aria-checked="true">Симуляція</button>
+            </div>
+            <p class="hint" id="srcHint"></p>
+            <button class="btn small" id="btnPerm" type="button" hidden>Дозволити датчики</button>
+          </section>
+
+          <!-- Маршрут -->
+          <section class="pane" id="pane-route" role="tabpanel" hidden>
+            <div class="seg modeSeg" role="radiogroup" aria-label="Спосіб пересування">
+              <button role="radio" data-v="walk" aria-checked="true">Пішки</button>
+              <button role="radio" data-v="bike" aria-checked="false">Вело</button>
+              <button role="radio" data-v="moto" aria-checked="false">Мото</button>
+              <button role="radio" data-v="car" aria-checked="false">Авто</button>
+            </div>
+
+            <p class="hint" id="packInfo" hidden></p>
+            <div class="pts" id="pts"></div>
+            <div class="row2">
+              <button class="btn small" id="btnAddVia" type="button">Додати зупинку</button>
+              <button class="btn small" id="btnSwap" type="button">Поміняти місцями</button>
+            </div>
+            <button class="btn primary" id="btnBuild" style="width: 100%">Побудувати маршрут</button>
+            <p class="msg" id="buildMsg"></p>
+            <div class="demos" id="alts" hidden></div>
+
+            <details id="linkBox">
+              <summary>Маршрут з Google Maps, Waze або OSM</summary>
+              <p>
+                Вставте посилання на маршрут чи місце. Розпізнаю координати, зупинки та спосіб пересування, а
+                сам маршрут перебудую через OSM, тож він може трохи відрізнятися від того, що показує Google.
+              </p>
+              <input
+                id="linkIn"
+                placeholder="https://www.google.com/maps/dir/…"
+                autocomplete="off"
+                inputmode="url"
+              />
+              <button class="btn small" id="btnLink" type="button">Розпізнати</button>
+              <p class="msg" id="linkMsg"></p>
+            </details>
+
+            <details>
+              <summary>Файл або текст (GPX, GeoJSON, координати)</summary>
+              <p>
+                Вставте відповідь OSRM, GeoJSON, GPX або список координат «широта, довгота» по одній парі в
+                рядку.
+              </p>
+              <textarea
+                id="importText"
+                spellcheck="false"
+                placeholder="50.45008, 30.52344&#10;50.44997, 30.52330&#10;…"
+              ></textarea>
+              <input
+                type="file"
+                id="fileIn"
+                accept=".gpx,.json,.geojson,.txt,application/json,application/gpx+xml"
+              />
+              <button class="btn small" id="btnImport" type="button">Завантажити маршрут</button>
+              <p class="msg" id="importMsg"></p>
+            </details>
+
+            <h3>Поточний маршрут</h3>
+            <div class="routeinfo" id="routeInfo"></div>
+            <div class="ext" id="ext"></div>
+
+            <h3 id="recentH" hidden>Недавні</h3>
+            <div class="demos" id="recent"></div>
+
+            <h3>Приклади</h3>
+            <div class="demos" id="demos"></div>
+          </section>
+
+          <!-- Датчики -->
+          <section class="pane" id="pane-diag" role="tabpanel" hidden>
+            <h3>Доступ до датчиків</h3>
+            <table class="kv" id="sensKv"></table>
+            <button class="btn small" id="btnSensorTest" type="button">
+              Запитати дозвіл і перевірити датчики
+            </button>
+            <p class="msg" id="sensAdvice"></p>
+            <div>
+              <p class="scope-cap">
+                <span>Вертикальні поштовхи (кроки), м/с²</span><span id="scopeSteps"></span>
+              </p>
+              <canvas class="scope" id="scope1"></canvas>
+            </div>
+            <div>
+              <p class="scope-cap"><span>Поворот навколо вертикалі, °/с</span><span id="scopeYaw"></span></p>
+              <canvas class="scope" id="scope2"></canvas>
+            </div>
+            <table class="kv" id="kv"></table>
+            <button class="btn small" id="btnLog">Зберегти журнал (JSON)</button>
+            <p class="msg" id="logMsg"></p>
+            <textarea id="logBox" hidden readonly></textarea>
+          </section>
+
+          <!-- Параметри -->
+          <section class="pane" id="pane-set" role="tabpanel" hidden>
+            <div id="setBox" style="display: grid; gap: 12px"></div>
+            <details>
+              <summary>Як це працює</summary>
+              <p>
+                <b>1. Маршрут.</b> Лінія маршруту береться з мапи (OSRM). З неї виходять «середньостатистичні»
+                швидкості на кожній ділянці й кути поворотів.
+              </p>
+              <p>
+                <b>2. Рух.</b> Пішки датчик прискорення рахує кроки (довжина кроку × кількість). В авто, на
+                мото чи велосипеді він розрізняє «їдемо» та «стоїмо» за вібрацією (поріг підлаштовується під
+                шум вашого датчика), а швидкість береться з маршруту й уточнюється у поворотах. Якщо екран
+                вимкнувся чи застосунок був у фоні, позицію просувають за останньою швидкістю, а наступні
+                повороти виправляють оцінку.
+              </p>
+              <p>
+                <b>Акселерометр.</b> У транспорті він лише визначає, їде машина чи стоїть (за вібрацією), і
+                дає напрямок «вгору» для гіроскопа. Швидкість береться з маршруту, а позицію уточнюють
+                повороти (гіроскоп) і компас. Пішки він рахує кроки. Мітка їде з модельною швидкістю, а
+                корекції застосовуються поступово, тож не смикається й не повертається назад.
+              </p>
+              <p>
+                <b>3. Повороти.</b> Гіроскоп дає швидкість обертання навколо вертикалі. Це не залежить від
+                того, як лежить телефон. Підсумовуючи її за 10 секунд, отримуємо, на який кут ви повернули.
+              </p>
+              <p>
+                <b>4. Фільтр частинок.</b> Сотні гіпотез «я на відстані s від старту» рухаються вздовж
+                маршруту. Гіпотези, чиї повороти на маршруті збігаються з виміряними, отримують вагу, решта
+                зникає. Заодно підбирається ваш реальний темп відносно середнього.
+              </p>
+              <p>
+                <b>Акселерометр.</b> Він не дає позицію напряму: подвійне інтегрування прискорення накопичує
+                похибку квадратично. Натомість він (1) показує, де «вгору», щоб гіроскоп міряв поворот
+                незалежно від положення телефона; (2) рахує кроки пішки; (3) за рівнем вібрації розрізняє
+                «їдемо» і «стоїмо». У повороті ж відцентрове прискорення дорівнює швидкості, помноженій на
+                швидкість повороту (a = v·ω), тож разом із гіроскопом дає швидкість саме в цей момент.
+                Гіпотези зі швидкістю, що не збігається, втрачають вагу, а корекція за курсом у повороті
+                вагоміша.
+              </p>
+              <p>
+                <b>Компас.</b> Стрілка на карті показує, куди дивиться пристрій. Це абсолютний курс, тож він
+                знімає неоднозначність, якої немає в гіроскопа. Зсув кріплення (телефон у тримачі рідко
+                дивиться точно вперед) програма вивчає сама на довгій прямій. Якщо форма курсу за ~10 с стійко
+                краще збігається з іншою ділянкою маршруту, частина гіпотез переноситься туди. Компасу
+                довіряю, лише поки його зміни збігаються з гіроскопом.
+              </p>
+              <p>
+                <b>Обмеження.</b> На довгій прямій без поворотів похибка наростає. Для старту потрібно знати
+                початкову точку. Датчики мобільного браузера працюють, лише поки екран увімкнений.
+              </p>
+            </details>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <noscript>Для роботи навігатора потрібен JavaScript.</noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
