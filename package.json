@@ -10,7 +10,8 @@
     "test:watch": "vitest",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "evaluate": "node scripts/evaluate.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
