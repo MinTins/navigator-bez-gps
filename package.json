@@ -15,7 +15,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "evaluate": "node scripts/evaluate.js",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "demo:screenshots": "node scripts/capture-demo.js",
+    "demo:package": "node scripts/package-demo.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

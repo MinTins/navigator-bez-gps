@@ -10,6 +10,7 @@ export default [
       'public/**',
       'test-results/**',
       'playwright-report/**',
+      'release/**',
     ],
   },
   js.configs.recommended,
