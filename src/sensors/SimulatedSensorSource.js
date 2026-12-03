@@ -28,6 +28,7 @@ export class SimulatedSensorSource extends Emitter {
         factor: mode === 'walk' ? s.simFactor : s.simFactor * speedBase(mode),
         vibScale: mode === 'bike' || mode === 'moto' ? 1.5 : 1,
         noise: s.simNoise,
+        startDelay: mode === 'walk' ? 0 : 5,
         walkStress: mode === 'walk' ? s.simStress : 0,
         assumedStep: s.stepLen,
       },

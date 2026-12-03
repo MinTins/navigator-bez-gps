@@ -185,16 +185,20 @@ export class DeadReckoner {
     const hp2 = this.motion.updateVibration(ax, ay, az, dt);
     this.steps.detect(t, this.orient.vf, dt);
     this.motion.calibrate(t, this.t0, Math.hypot(wx, wy, wz));
-    const stopped = this.motion.update(t, dt, hp2, this.steps.lastStepT, this.orient.pulseAt);
-    if (stopped && cfg.stopRollback && t - this.orient.pulseAt < 10) this.#rollbackAfterStop(t);
+    const o = this.orient;
+    const wasMoving = this.motion.moving;
+    const brake = { at: o.brakeAt, dv: o.brakeDv, v0: o.brakeV0, last: o.brakeLast };
+    const stopped = this.motion.update(t, dt, hp2, this.steps.lastStepT, brake);
+    if (stopped && cfg.stopRollback && this.motion.stopKind === 'brake') this.#rollbackAfterStop(t);
+    if (stopped && this.motion.stopKind === 'quiet' && cfg.mode !== 'walk') o.learnForwardFromStop(t);
 
     const moving = this.motion.moving;
-    this.orient.updateYaw(t, dt, ax, ay, az, wx, wy, wz, moving, this.marks);
+    o.updateYaw(t, dt, ax, ay, az, wx, wy, wz, moving, this.marks);
     if (cfg.mode !== 'walk') {
-      this.orient.updateTurnAccel(t, ax, ay, az, dt, moving);
-      const o = this.orient;
+      o.updateTurnAccel(t, ax, ay, az, dt, moving, moving ? this.vSm : 0);
       if (!moving && o.turning && o.Sww > 0.06 && o.vTurn > 2) this.motion.forceMoving(t);
     }
+    if (cfg.mode !== 'walk' && this.motion.moving && !wasMoving) o.beginStartLearning(t);
 
     if (t >= this.nextProp) {
       this.#propagate(t);
@@ -309,6 +313,14 @@ export class DeadReckoner {
       vibration: motion.rms,
       motionThreshold: motion.thrOn,
       sensorNoise: motion.idle,
+      motion: {
+        slowVibration: motion.rmsG,
+        quietThreshold: motion.quietThr,
+        stopKind: motion.stopKind,
+        longAccel: orient.alon,
+        forwardKnown: orient.fwd != null,
+        brakeDv: orient.brakeDv,
+      },
       reposeCount: orient.reposeCount,
       gaps: this.gaps,
       cadence: steps.cadence,

@@ -25,8 +25,21 @@ export class OrientationTracker {
     this.vTurn = 0;
     this.vTurnShow = 0;
     this.vTurnAt = -100;
-    this.ahEma = 0;
-    this.pulseAt = -100; // момент останнього помітного розгону чи гальмування
+    // зміна швидкості (гальмування): поздовжнє прискорення без вібрації, ударів, поворотів і нахилу
+    this.eventFor = 0; // с, скільки поспіль «триває подія» (див. #speedChange)
+    this.gRef = null; // вектор гравітації в системі телефона: знімається під час стоянки й не «слідкує» за рухом
+    this.hLP = [0, 0, 0]; // горизонтальне прискорення (повне мінус гравітація), згладжене до ~1 Гц
+    this.alon = 0; // його модуль без відцентрової частини, м/с²
+    this.fwd = null; // одиничний вектор «вперед» у системі телефона: його дає розгін зі стану «стоїмо»
+    this.fwdAcc = [0, 0, 0];
+    this.fwdUntil = -1;
+    this.evVec = [0, 0, 0]; // сума прискорення за останню подію зміни швидкості (будь-який напрям)
+    this.evLast = -100; // момент, коли ця подія востаннє була помітною
+    this.brakeSustain = 0; // с, скільки поспіль триває помітне гальмування
+    this.brakeAt = -100; // момент останнього стійкого гальмування
+    this.brakeDv = 0; // зняття швидкості за поточну подію гальмування, м/с
+    this.brakeV0 = 0; // оцінка швидкості на початку цієї події, м/с
+    this.brakeLast = -100; // момент, коли гальмування востаннє було помітним
     this.bvec = [0, 0, 0]; // нуль гіроскопа в системі пристрою
     this.bias = 0;
     this.wpEma = 0;
@@ -106,6 +119,7 @@ export class OrientationTracker {
       this.reposeUntil = t + 2.5;
       this.reposeCount++;
       this.reposeReset = true;
+      this.fwd = null; // телефон перемістили: напрям «вперед» треба дізнатися знову
     }
     const inRepose = t < this.reposeUntil;
     if (!inRepose && this.reposeReset) {
@@ -162,8 +176,9 @@ export class OrientationTracker {
    * Швидкість із відцентрового прискорення. У повороті горизонтальне прискорення a ≈ v·ω, а ω відомо з гіроскопа.
    * Кореляція a·ω по вікну дає вектор v·n, його модуль і є v. Поздовжні розгони та вібрація з ω не корельовані,
    * тож усереднюються; орієнтація телефона не потрібна.
+   * @param {number} [vHint] поточна оцінка швидкості, м/с (потрібна, щоб відрізнити гальмування від відцентрового прискорення)
    */
-  updateTurnAccel(t, ax, ay, az, dt, moving) {
+  updateTurnAccel(t, ax, ay, az, dt, moving, vHint = 0) {
     const gu = this.gUp;
     const d = ax * gu[0] + ay * gu[1] + az * gu[2];
     const hx = ax - d * gu[0];
@@ -189,8 +204,104 @@ export class OrientationTracker {
       this.vTurnShow = this.vTurn;
       this.vTurnAt = t;
     }
-    // імпульс розгону/гальмування: горизонтальне прискорення без повільного дрейфу
-    this.ahEma += (Math.hypot(hx - lp[0], hy - lp[1], hz - lp[2]) - this.ahEma) * (dt / (0.5 + dt));
-    if (this.ahEma > 0.55) this.pulseAt = t;
+    this.#speedChange(t, dt, ax, ay, az, vHint, moving);
+  }
+
+  /** Рух щойно почався зі стану «стоїмо»: найближчі секунди розгону показують, де в телефона «вперед». */
+  beginStartLearning(t) {
+    this.fwdUntil = t + 6;
+    this.fwdAcc[0] = this.fwdAcc[1] = this.fwdAcc[2] = 0;
+  }
+
+  /**
+   * Тривала тиша підтвердила зупинку, а перед нею була подія зміни швидкості: це майже напевно гальмування,
+   * тож «вперед» — протилежний бік. Оцінка тимчасова; наступний розгін зі стану «стоїмо» її уточнить.
+   */
+  learnForwardFromStop(t) {
+    const v = this.evVec;
+    const n = Math.hypot(v[0], v[1], v[2]);
+    if (t - this.evLast < 40 && n > 2) this.fwd = [-v[0] / n, -v[1] / n, -v[2] / n];
+  }
+
+  /**
+   * Гальмування: стійке поздовжнє прискорення проти напряму руху.
+   * Горизонтальне прискорення — це повний вектор мінус гравітація, знята під час стоянки. Вона «заморожена» під час
+   * руху, тому розгін і гальмування не з'їдаються як нахил (на відміну від слідкування за гравітацією). Вертикальна
+   * частина (вибоїни) відкидається, решта згладжується до ~1 Гц: вібрація й шум зникають. Напрям «вперед» відомий
+   * з розгону зі стану «стоїмо»; гальмування — це компонента проти нього. Відцентрова частина v·ω перпендикулярна
+   * напряму руху й не потрапляє в цю компоненту, а в самому повороті подію не рахуємо взагалі. Подія зараховується,
+   * коли гальмування понад 0,5 м/с² триває понад 0,8 с. Без відомого «вперед» гальмування не розпізнається.
+   */
+  #speedChange(t, dt, ax, ay, az, vHint, moving) {
+    if (!this.gRef) this.gRef = [ax, ay, az];
+    const gr = this.gRef;
+    // гравітацію уточнюємо швидко на стоянці й дуже повільно в русі; під час події вона заморожена. Подія триває
+    // секунди; якщо «прискорення» не зникає понад 10 с, помилилась сама базова лінія (старт на ходу), тож її виправляємо
+    if (this.alon > 0.25 || this.brakeSustain > 0) this.eventFor += dt;
+    else this.eventFor = 0;
+    const stale = this.eventFor > 10;
+    if (this.eventFor === 0 || stale) {
+      const kg = dt / ((stale ? 4 : moving ? 60 : 2) + dt);
+      gr[0] += kg * (ax - gr[0]);
+      gr[1] += kg * (ay - gr[1]);
+      gr[2] += kg * (az - gr[2]);
+    }
+    const gn = Math.hypot(gr[0], gr[1], gr[2]) || 1;
+    const ux = gr[0] / gn;
+    const uy = gr[1] / gn;
+    const uz = gr[2] / gn;
+    let ex = ax - gr[0];
+    let ey = ay - gr[1];
+    let ez = az - gr[2];
+    const ev = ex * ux + ey * uy + ez * uz; // вертикальна складова
+    ex -= ev * ux;
+    ey -= ev * uy;
+    ez -= ev * uz;
+    const hl = this.hLP;
+    const k = dt / (0.7 + dt);
+    hl[0] += k * (ex - hl[0]);
+    hl[1] += k * (ey - hl[1]);
+    hl[2] += k * (ez - hl[2]);
+    const mag2 = hl[0] * hl[0] + hl[1] * hl[1] + hl[2] * hl[2];
+    const lat = 1.4 * Math.max(0, vHint) * this.omEma;
+    this.alon = Math.sqrt(Math.max(0, mag2 - lat * lat));
+
+    const handled = t < this.reposeUntil || this.wpEma > 15; // телефон беруть у руки: це не зміна швидкості
+    // напрям «вперед» із розгону після старту
+    if (t < this.fwdUntil && !this.turning && !handled && this.alon > 0.3) {
+      this.fwdAcc[0] += hl[0] * dt;
+      this.fwdAcc[1] += hl[1] * dt;
+      this.fwdAcc[2] += hl[2] * dt;
+    } else if (this.fwdUntil > 0 && t >= this.fwdUntil) {
+      const a = this.fwdAcc;
+      const n = Math.hypot(a[0], a[1], a[2]);
+      if (n > 0.8) this.fwd = [a[0] / n, a[1] / n, a[2] / n];
+      this.fwdUntil = -1;
+    }
+
+    // подія зміни швидкості в будь-який бік: її вектор потрібен, щоб після зупинки зрозуміти, де «вперед»
+    if (this.alon > 0.4 && !this.turning && !handled) {
+      const ev = this.evVec;
+      if (t - this.evLast > 2.5) ev[0] = ev[1] = ev[2] = 0;
+      ev[0] += hl[0] * dt;
+      ev[1] += hl[1] * dt;
+      ev[2] += hl[2] * dt;
+      this.evLast = t;
+    }
+
+    const f = this.fwd;
+    const brake = f && !this.turning && !handled ? -(hl[0] * f[0] + hl[1] * f[1] + hl[2] * f[2]) : 0;
+    if (brake > 0.5) this.brakeSustain += dt;
+    else this.brakeSustain = Math.max(0, this.brakeSustain - 2 * dt);
+    if (this.brakeSustain > 0.8) this.brakeAt = t;
+    // інтеграл за подію: події, розділені паузою понад 2,5 с, не змішуються
+    if (brake > 0.3) {
+      if (t - this.brakeLast > 2.5) {
+        this.brakeDv = 0;
+        this.brakeV0 = vHint;
+      }
+      this.brakeDv += brake * dt;
+      this.brakeLast = t;
+    }
   }
 }

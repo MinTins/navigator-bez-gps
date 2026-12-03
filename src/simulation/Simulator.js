@@ -33,13 +33,22 @@ export class Simulator {
     this.phase = 0;
     this.stepLen = this.assumedStep * this.factor;
     this.cadence = 1.9;
-    this.stopUntil = 0;
+    // startDelay: скільки секунд авто стоїть на початку (користувач натискає «Старт» у запаркованому авто)
+    this.stopUntil = opts.startDelay || 0;
     this.nextStopS = 120 + this.rng() * 200;
     this.stops = opts.stops !== false;
     this.aLong = 0;
     this.wCw = 0;
     // компас: зсув кріплення, магнітне відхилення кузова, шум і повільний дрейф
     this.vibScale = opts.vibScale != null ? opts.vibScale : 1;
+    // вибоїни й нерівності (разів на секунду під час їзди): короткі удари, які не є ні гальмуванням, ні розгоном
+    // wobbleScale: частка «рискання» курсу (мікрокорекції керма): <1 — рівна траса, де бічне прискорення майже відсутнє
+    this.wobbleScale = opts.wobbleScale != null ? opts.wobbleScale : 1;
+    this.bumpRate = opts.bumps || 0;
+    this.bumpAt = -10;
+    this.bumpAmp = 0;
+    // двигун на холостому ходу: вузькосмугова вібрація (RMS, м/с²) під час зупинки, порівнянна з їздою по гладкому асфальту
+    this.idleVib = opts.idleVib || 0;
     // реалістичніша ходьба: на поворотах крок слабшає й сповільнюється, хват телефона змінюється, пауза на переходах
     this.walkStress = opts.walkStress === true ? 1 : opts.walkStress || 0;
     this.turnHold = 0;
@@ -107,7 +116,8 @@ export class Simulator {
     const psiPrev = this.psi;
     this.psi += (target - this.psi) * (1 - Math.exp(-dt / 0.8));
     this.wobble +=
-      (-this.wobble * dt) / 2 + randn(rng) * (this.mode === 'walk' ? 6 : 2.2) * Math.sqrt(dt) * nz;
+      (-this.wobble * dt) / 2 +
+      randn(rng) * (this.mode === 'walk' ? 6 : 2.2 * this.wobbleScale) * Math.sqrt(dt) * nz;
     let wCw = (this.psi - psiPrev) / dt + (this.v > 0.2 ? this.wobble : 0);
     this.wCw = wCw;
     if (this.jerk > 0) {
@@ -166,6 +176,20 @@ export class Simulator {
       dW2 = randn(rng) * sig * nz * 0.8;
       dW1 += this.aLong;
       dW2 += this.v * wCw * DEG;
+      if (this.v > 2 && this.bumpRate > 0 && rng() < this.bumpRate * dt) {
+        this.bumpAt = this.t;
+        this.bumpAmp = (rng() < 0.5 ? -1 : 1) * (2 + rng() * 2.5);
+      }
+      const bt = this.t - this.bumpAt;
+      if (bt >= 0 && bt < 0.15) {
+        const b = this.bumpAmp * Math.sin((Math.PI * bt) / 0.15);
+        dUp += b;
+        dW1 += 0.4 * b;
+      }
+      if (this.idleVib > 0 && this.v < 0.3) {
+        dUp += this.idleVib * 1.41 * Math.sin(2 * Math.PI * 29 * this.t);
+        dW1 += this.idleVib * 0.7 * Math.sin(2 * Math.PI * 29 * this.t + 1);
+      }
     }
     const a = [0, 0, 0],
       rr = [0, 0, 0];

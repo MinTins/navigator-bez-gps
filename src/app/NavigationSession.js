@@ -279,6 +279,11 @@ export class NavigationSession extends Emitter {
       steps: d.stepCount,
       psi: +d.heading.toFixed(1),
       rms: +diag.vibration.toFixed(3),
+      rmsSlow: +diag.motion.slowVibration.toFixed(3),
+      quiet: +diag.motion.quietThreshold.toFixed(3),
+      alon: +diag.motion.longAccel.toFixed(2),
+      fwd: diag.motion.forwardKnown ? 1 : 0,
+      stop: diag.motion.stopKind || undefined,
       truth: truth != null ? +truth.toFixed(1) : undefined,
       base: this.drBase ? +this.drBase.sEst.toFixed(1) : undefined,
     });

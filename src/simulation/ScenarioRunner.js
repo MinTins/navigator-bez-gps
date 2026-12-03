@@ -29,6 +29,8 @@ export function createScenario(route, { mode, seed, drConfig, simOptions }) {
       mode,
       factor: mode === 'walk' ? 0.88 : 0.88 * base,
       noise: 1,
+      // транспорт перші секунди стоїть: користувач натискає «Старт» у запаркованому авто, а датчик встигає виміряти свій шум
+      startDelay: mode === 'walk' ? 0 : 5,
       ...simOptions,
     },
     rngSim,
