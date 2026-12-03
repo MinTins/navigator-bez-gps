@@ -1,0 +1,17 @@
+# залежності та збірка
+node_modules/
+dist/
+coverage/
+
+# звіти e2e-тестів
+test-results/
+playwright-report/
+
+# локальне
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

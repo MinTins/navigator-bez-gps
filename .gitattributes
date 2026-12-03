@@ -1,0 +1,11 @@
+* text=auto eol=lf
+
+# двійкові дані: без перетворення кінців рядків і без diff
+*.gz binary
+*.drp binary
+*.png binary
+*.woff2 binary
+
+# згенеровані еталони не показуємо в diff за замовчуванням
+tests/fixtures/*.json linguist-generated=true
+package-lock.json linguist-generated=true
